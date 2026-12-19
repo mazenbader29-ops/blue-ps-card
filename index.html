@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blue PS Project - بطاقة الولاء</title>
+  <style>
+    :root {
+      --bg: #0b1120; --card: #111827; --line: #1f2937;
+      --accent: #38bdf8; --gold: #facc15; --ok: #22c55e; --err: #ef4444; --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: #f8fafc; display: flex; justify-content: center; }
+    .app { width: 100%; max-width: 460px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
+    h1 { margin: 0 0 4px; font-size: 1.25rem; color: var(--accent); text-align: center; }
+    .sub { text-align: center; color: var(--muted); font-size: 0.85rem; margin-bottom: 14px; }
+    .col { display: flex; flex-direction: column; gap: 10px; }
+    .row { display: flex; gap: 8px; }
+    input, button { padding: 11px 12px; border-radius: 10px; border: 1px solid #334155; background: #0b1120; color: #fff; font-size: 0.95rem; }
+    input { flex: 1; }
+    button { background: var(--accent); color: #0b1120; font-weight: 700; border: none; cursor: pointer; }
+    button.ghost { background: #1f2937; color: #e2e8f0; }
+    button.ok { background: var(--ok); color: #052e16; }
+    button.err { background: var(--err); color: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
+    .slot { aspect-ratio: 1; border-radius: 12px; border: 2px dashed #334155; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--muted); }
+    .slot.on { border-style: solid; border-color: var(--accent); background: rgba(56,189,248,0.16); color: var(--accent); }
+    .slot.gift { border-color: var(--gold); color: var(--gold); }
+    .slot.gift.on { background: rgba(250,204,21,0.2); }
+    .banner { padding: 10px; border-radius: 10px; text-align: center; background: #0b1120; font-weight: 700; }
+    .banner.win { background: rgba(34,197,94,0.18); color: #4ade80; border: 1px solid var(--ok); }
+    .hidden { display: none; }
+    .list { max-height: 240px; overflow: auto; }
+    .item { display: flex; justify-content: space-between; align-items: center; padding: 9px 6px; border-bottom: 1px solid var(--line); font-size: 0.9rem; cursor: pointer; }
+    .item:hover { background: #0b1120; }
+    .muted { color: var(--muted); font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <h1>Blue PS Project</h1>
+      <div class="sub">سجّل بالاسم والرقم لعرض بطاقتك (10 ساعات = مكافأة)</div>
+
+      <div class="col" id="loginBox">
+        <input id="nameInput" type="text" placeholder="الاسم الكامل" />
+        <input id="phoneInput" type="tel" placeholder="رقم الموبايل" />
+        <button onclick="enterCard()">دخول / إنشاء بطاقة</button>
+      </div>
+
+      <div id="playerView" class="hidden">
+        <div class="banner" id="banner">0 / 10</div>
+        <div class="grid" id="grid"></div>
+        <button class="ghost" style="width:100%" onclick="logoutPlayer()">تبديل الحساب</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <span class="muted" id="adminLabel">لوحة الإدارة مقفلة</span>
+        <button class="ghost" onclick="toggleAdmin()">دخول الإدارة</button>
+      </div>
+
+      <div id="adminPanel" class="hidden" style="margin-top:12px;">
+        <div class="row" style="margin-bottom:8px;">
+          <button class="ok" style="flex:1" onclick="changeHours(1)">+1 ساعة</button>
+          <button class="ghost" onclick="changeHours(-1)">-1</button>
+          <button class="err" onclick="resetHours()">تصفير</button>
+        </div>
+        <div class="muted" style="margin-bottom:6px;">قائمة اللاعبين (الاسم + الرقم + الساعات):</div>
+        <div class="list" id="playersList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://hqvupqtcoupbbdvifajp.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_iq2xUaxewRwh584WDokslw_nqX5-XfF";
+    const ADMIN_PASS = "ChangeMe123"; // غيّرها لكلمة سر خاصة فيك
+
+    let currentPlayer = null;
+    let isAdmin = false;
+    let cachedPlayers = [];
+
+    const headers = {
+      "apikey": SUPABASE_ANON_KEY,
+      "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+      "Content-Type": "application/json",
+      "Prefer": "return=representation"
+    };
+
+    async function api(path, method = "GET", body = null) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+        method, headers, body: body ? JSON.stringify(body) : null
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.status === 204 ? null : res.json();
+    }
+
+    async function enterCard() {
+      const full_name = document.getElementById("nameInput").value.trim();
+      const phone = document.getElementById("phoneInput").value.trim();
+      if (!full_name || !phone) return alert("أدخل الاسم ورقم الموبايل");
+
+      try {
+        const existing = await api(`players?phone=eq.${encodeURIComponent(phone)}&select=*`);
+        if (existing.length > 0) {
+          currentPlayer = existing[0];
+        } else {
+          const created = await api("players", "POST", [{ full_name, phone, hours: 0 }]);
+          currentPlayer = created[0];
+        }
+        showPlayerView();
+      } catch (e) {
+        alert("تعذر الاتصال بقاعدة البيانات: " + e.message);
+      }
+    }
+
+    function showPlayerView() {
+      document.getElementById("loginBox").classList.add("hidden");
+      document.getElementById("playerView").classList.remove("hidden");
+      const h = currentPlayer.hours || 0;
+      const banner = document.getElementById("banner");
+      banner.textContent = h >= 10
+        ? `${currentPlayer.full_name}: 10/10 — مبروك! الجائزة جاهزة`
+        : `${currentPlayer.full_name} (${currentPlayer.phone}): ${h} / 10`;
+      banner.className = h >= 10 ? "banner win" : "banner";
+
+      const grid = document.getElementById("grid");
+      grid.innerHTML = "";
+      for (let i = 1; i <= 10; i++) {
+        const d = document.createElement("div");
+        d.className = "slot" + (i === 10 ? " gift" : "") + (i <= h ? " on" : "");
+        d.textContent = i === 10 ? "🎁" : (i <= h ? "✔" : i);
+        grid.appendChild(d);
+      }
+    }
+
+    function logoutPlayer() {
+      currentPlayer = null;
+      document.getElementById("playerView").classList.add("hidden");
+      document.getElementById("loginBox").classList.remove("hidden");
+    }
+
+    async function toggleAdmin() {
+      if (isAdmin) {
+        isAdmin = false;
+        document.getElementById("adminPanel").classList.add("hidden");
+        document.getElementById("adminLabel").textContent = "لوحة الإدارة مقفلة";
+        return;
+      }
+      const pass = prompt("أدخل كلمة سر الإدارة:");
+      if (pass !== ADMIN_PASS) return alert("كلمة السر غير صحيحة");
+      isAdmin = true;
+      document.getElementById("adminPanel").classList.remove("hidden");
+      document.getElementById("adminLabel").textContent = "وضع الإدارة مفعّل";
+      await loadPlayers();
+    }
+
+    async function loadPlayers() {
+      cachedPlayers = await api("players?select=*&order=created_at.desc");
+      const box = document.getElementById("playersList");
+      box.innerHTML = cachedPlayers.map(p => `
+        <div class="item" onclick="selectPlayer('${p.id}')">
+          <div>
+            <div><strong>${p.full_name}</strong></div>
+            <div class="muted">${p.phone}</div>
+          </div>
+          <strong>${p.hours}/10</strong>
+        </div>
+      `).join("") || `<div class="muted">لا يوجد مسجلون بعد</div>`;
+    }
+
+    function selectPlayer(id) {
+      currentPlayer = cachedPlayers.find(p => p.id === id);
+      showPlayerView();
+    }
+
+    async function changeHours(delta) {
+      if (!isAdmin || !currentPlayer) return alert("اختر لاعباً أولاً");
+      const next = Math.max(0, Math.min(10, (currentPlayer.hours || 0) + delta));
+      const updated = await api(`players?id=eq.${currentPlayer.id}`, "PATCH", { hours: next });
+      currentPlayer = updated[0];
+      showPlayerView();
+      await loadPlayers();
+    }
+
+    async function resetHours() {
+      if (!isAdmin || !currentPlayer) return alert("اختر لاعباً أولاً");
+      if (!confirm("تصفير العداد بعد تسليم الجائزة؟")) return;
+      const updated = await api(`players?id=eq.${currentPlayer.id}`, "PATCH", { hours: 0 });
+      currentPlayer = updated[0];
+      showPlayerView();
+      await loadPlayers();
+    }
+  </script>
+</body>
+</html>
