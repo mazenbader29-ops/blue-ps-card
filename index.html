@@ -64,9 +64,17 @@
     const SUPABASE_URL = "https://hqvupqtcoupbbdvifajp.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_iq2xUaxewRwh584WDokslw_nqX5-XfF";
 
-    // ضع بيانات بوت تيليجرام هنا
-    const TELEGRAM_BOT_TOKEN = "9204804885:AAEOERfgW8st7Fm6NGFwjSPfazdNhkpGaRM";
-    const TELEGRAM_CHAT_ID = "8888277783";
+   async function sendTelegramAlert(message) {
+  const res = await fetch("https://hqvupqtcoupbbdvifajp.supabase.co/functions/v1/send-telegram", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Telegram Edge Function failed: ${errText}`);
+  }
+}
 
     const headers = {
       "apikey": SUPABASE_ANON_KEY,
@@ -102,17 +110,14 @@
       return res.status === 204 ? null : res.json();
     }
 
-    async function notifyTelegram(player) {
-      if (!TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN.includes("PUT_YOUR")) return;
-      const text = `🔔 طلب زيارة جديد - Blue PS\n👤 الاسم: ${player.full_name}\n📱 الرقم: ${player.phone}\n🎟️ الرصيد الحالي: ${player.hours || 0}/10`;
-      try {
-        await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text })
-        });
-      } catch (e) { console.log("Telegram notify error", e); }
-    }
+   async function notifyTelegram(player) {
+  const text = `🔔 طلب زيارة جديد - Blue PS\n👤 الاسم: ${player.full_name}\n📱 الرقم: ${player.phone}\n💳 الرصيد الحالي: ${player.hours || 0}/10`;
+  try {
+    await sendTelegramAlert(text);
+  } catch (e) {
+    console.log("Telegram notify error", e);
+  }
+}
 
     async function enterCard() {
       const full_name = document.getElementById("nameInput").value.trim();
