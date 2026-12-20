@@ -3,45 +3,47 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Blue PS Project - بطاقة الولاء</title>
+  <meta name="theme-color" content="#38bdf8" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/686/686589.png" />
+  <title>Blue PS - بطاقة الولاء</title>
   <style>
     :root {
       --bg: #0b1120; --card: #111827; --line: #1f2937;
-      --accent: #38bdf8; --gold: #facc15; --ok: #22c55e; --err: #ef4444; --muted: #94a3b8;
+      --accent: #38bdf8; --gold: #facc15; --ok: #22c55e; --muted: #94a3b8;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; padding: 16px; background: var(--bg); color: #f8fafc; display: flex; justify-content: center; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: #f8fafc; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
     .app { width: 100%; max-width: 460px; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
-    h1 { margin: 0 0 4px; font-size: 1.25rem; color: var(--accent); text-align: center; }
-    .sub { text-align: center; color: var(--muted); font-size: 0.85rem; margin-bottom: 14px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+    h1 { margin: 0 0 4px; font-size: 1.35rem; color: var(--accent); text-align: center; }
+    .sub { text-align: center; color: var(--muted); font-size: 0.85rem; margin-bottom: 16px; }
     .col { display: flex; flex-direction: column; gap: 10px; }
-    .row { display: flex; gap: 8px; }
-    input, button { padding: 11px 12px; border-radius: 10px; border: 1px solid #334155; background: #0b1120; color: #fff; font-size: 0.95rem; }
-    input { flex: 1; }
+    input, button { padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0b1120; color: #fff; font-size: 0.95rem; }
     button { background: var(--accent); color: #0b1120; font-weight: 700; border: none; cursor: pointer; }
     button.ghost { background: #1f2937; color: #e2e8f0; }
-    button.ok { background: var(--ok); color: #052e16; }
-    button.err { background: var(--err); color: #fff; }
-    .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
-    .slot { aspect-ratio: 1; border-radius: 12px; border: 2px dashed #334155; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--muted); }
+    button.install { background: rgba(56,189,248,0.15); color: var(--accent); border: 1px solid var(--accent); margin-bottom: 10px; width: 100%; }
+    .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 16px 0; }
+    .slot { aspect-ratio: 1; border-radius: 12px; border: 2px dashed #334155; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--muted); font-size: 1rem; transition: 0.2s; }
     .slot.on { border-style: solid; border-color: var(--accent); background: rgba(56,189,248,0.16); color: var(--accent); }
+    .slot.next { border-color: #64748b; color: #e2e8f0; cursor: pointer; }
+    .slot.next:active { transform: scale(0.95); }
+    .slot.pending { border-style: solid; border-color: var(--gold); background: rgba(250,204,21,0.18); color: var(--gold); font-size: 0.72rem; text-align: center; padding: 2px; }
     .slot.gift { border-color: var(--gold); color: var(--gold); }
     .slot.gift.on { background: rgba(250,204,21,0.2); }
-    .banner { padding: 10px; border-radius: 10px; text-align: center; background: #0b1120; font-weight: 700; }
+    .banner { padding: 11px; border-radius: 10px; text-align: center; background: #0b1120; font-weight: 700; }
     .banner.win { background: rgba(34,197,94,0.18); color: #4ade80; border: 1px solid var(--ok); }
+    .hint { text-align: center; color: var(--muted); font-size: 0.8rem; margin-bottom: 10px; }
     .hidden { display: none; }
-    .list { max-height: 240px; overflow: auto; }
-    .item { display: flex; justify-content: space-between; align-items: center; padding: 9px 6px; border-bottom: 1px solid var(--line); font-size: 0.9rem; cursor: pointer; }
-    .item:hover { background: #0b1120; }
-    .muted { color: var(--muted); font-size: 0.8rem; }
   </style>
 </head>
 <body>
   <div class="app">
     <div class="card">
-      <h1>Blue PS Project</h1>
-      <div class="sub">سجّل بالاسم والرقم لعرض بطاقتك (10 ساعات = مكافأة)</div>
+      <h1>Blue PS</h1>
+      <div class="sub">سجّل بالاسم والرقم لعرض بطاقتك (10 زيارات = مكافأة)</div>
+
+      <button id="installBtn" class="install hidden" onclick="installApp()">📲 تثبيت البطاقة على الشاشة الرئيسية</button>
 
       <div class="col" id="loginBox">
         <input id="nameInput" type="text" placeholder="الاسم الكامل" />
@@ -50,26 +52,10 @@
       </div>
 
       <div id="playerView" class="hidden">
-        <div class="banner" id="banner">0 / 10</div>
+        <div class="banner" id="banner">0 / 10 زيارات</div>
         <div class="grid" id="grid"></div>
+        <div class="hint" id="hintText">اضغط على الخانة التالية لإرسال طلب تسجيل زيارة</div>
         <button class="ghost" style="width:100%" onclick="logoutPlayer()">تبديل الحساب</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="row" style="justify-content:space-between; align-items:center;">
-        <span class="muted" id="adminLabel">لوحة الإدارة مقفلة</span>
-        <button class="ghost" onclick="toggleAdmin()">دخول الإدارة</button>
-      </div>
-
-      <div id="adminPanel" class="hidden" style="margin-top:12px;">
-        <div class="row" style="margin-bottom:8px;">
-          <button class="ok" style="flex:1" onclick="changeHours(1)">+1 ساعة</button>
-          <button class="ghost" onclick="changeHours(-1)">-1</button>
-          <button class="err" onclick="resetHours()">تصفير</button>
-        </div>
-        <div class="muted" style="margin-bottom:6px;">قائمة اللاعبين (الاسم + الرقم + الساعات):</div>
-        <div class="list" id="playersList"></div>
       </div>
     </div>
   </div>
@@ -77,11 +63,10 @@
   <script>
     const SUPABASE_URL = "https://hqvupqtcoupbbdvifajp.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_iq2xUaxewRwh584WDokslw_nqX5-XfF";
-    const ADMIN_PASS = "0993739122"; // غيّرها لكلمة سر خاصة فيك
 
-    let currentPlayer = null;
-    let isAdmin = false;
-    let cachedPlayers = [];
+    // ضع بيانات بوت تيليجرام هنا
+    const TELEGRAM_BOT_TOKEN = "9204804885:AAFIRF3zMYpZ25ccuD-mKV8bOMxqczOTCEU";
+    const TELEGRAM_CHAT_ID = "8888277783";
 
     const headers = {
       "apikey": SUPABASE_ANON_KEY,
@@ -89,6 +74,25 @@
       "Content-Type": "application/json",
       "Prefer": "return=representation"
     };
+
+    let currentPlayer = null;
+    let pollTimer = null;
+    let deferredPrompt = null;
+
+    // تثبيت التطبيق (PWA)
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById("installBtn").classList.remove("hidden");
+    });
+
+    async function installApp() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById("installBtn").classList.add("hidden");
+    }
 
     async function api(path, method = "GET", body = null) {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
@@ -98,6 +102,18 @@
       return res.status === 204 ? null : res.json();
     }
 
+    async function notifyTelegram(player) {
+      if (!TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN.includes("PUT_YOUR")) return;
+      const text = `🔔 طلب زيارة جديد - Blue PS\n👤 الاسم: ${player.full_name}\n📱 الرقم: ${player.phone}\n🎟️ الرصيد الحالي: ${player.hours || 0}/10`;
+      try {
+        await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text })
+        });
+      } catch (e) { console.log("Telegram notify error", e); }
+    }
+
     async function enterCard() {
       const full_name = document.getElementById("nameInput").value.trim();
       const phone = document.getElementById("phoneInput").value.trim();
@@ -105,94 +121,90 @@
 
       try {
         const existing = await api(`players?phone=eq.${encodeURIComponent(phone)}&select=*`);
-        if (existing.length > 0) {
-          currentPlayer = existing[0];
-        } else {
-          const created = await api("players", "POST", [{ full_name, phone, hours: 0 }]);
-          currentPlayer = created[0];
-        }
-        showPlayerView();
+        const player = existing.length > 0
+          ? existing[0]
+          : (await api("players", "POST", [{ full_name, phone, hours: 0 }]))[0];
+        currentPlayer = player;
+        await refreshPlayerState();
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(refreshPlayerState, 5000);
       } catch (e) {
         alert("تعذر الاتصال بقاعدة البيانات: " + e.message);
       }
     }
 
-    function showPlayerView() {
+    async function refreshPlayerState() {
+      if (!currentPlayer) return;
+      const players = await api(`players?id=eq.${currentPlayer.id}&select=*`);
+      if (players.length > 0) currentPlayer = players[0];
+
+      const pendingReqs = await api(`visit_requests?player_id=eq.${currentPlayer.id}&status=eq.pending&select=*`);
+      renderPlayer(currentPlayer, pendingReqs.length > 0);
+    }
+
+    async function requestVisit() {
+      if (!currentPlayer) return;
+      if ((currentPlayer.hours || 0) >= 10) return alert("مبروك! وصلت لـ 10/10 — راجع الإدارة لاستلام الجائزة.");
+
+      try {
+        const existing = await api(`visit_requests?player_id=eq.${currentPlayer.id}&status=eq.pending&select=*`);
+        if (existing.length > 0) return;
+
+        await api("visit_requests", "POST", [{
+          player_id: currentPlayer.id,
+          full_name: currentPlayer.full_name,
+          phone: currentPlayer.phone,
+          status: "pending"
+        }]);
+        await notifyTelegram(currentPlayer);
+        await refreshPlayerState();
+      } catch (e) {
+        alert("تعذر إرسال الطلب: " + e.message);
+      }
+    }
+
+    function renderPlayer(player, hasPending) {
       document.getElementById("loginBox").classList.add("hidden");
       document.getElementById("playerView").classList.remove("hidden");
-      const h = currentPlayer.hours || 0;
+      const v = player.hours || 0;
       const banner = document.getElementById("banner");
-      banner.textContent = h >= 10
-        ? `${currentPlayer.full_name}: 10/10 — مبروك! الجائزة جاهزة`
-        : `${currentPlayer.full_name} (${currentPlayer.phone}): ${h} / 10`;
-      banner.className = h >= 10 ? "banner win" : "banner";
+      banner.textContent = v >= 10
+        ? `${player.full_name}: 10/10 زيارات — مبروك! الجائزة جاهزة`
+        : `${player.full_name} (${player.phone}): ${v} / 10 زيارات`;
+      banner.className = v >= 10 ? "banner win" : "banner";
+
+      const hint = document.getElementById("hintText");
+      hint.textContent = v >= 10
+        ? "راجع الكاشير لاستلام المكافأة"
+        : (hasPending ? "⏳ تم إرسال طلبك، بانتظار تأكيد الإدارة..." : "اضغط على الخانة التالية لإرسال طلب تسجيل زيارة");
 
       const grid = document.getElementById("grid");
       grid.innerHTML = "";
       for (let i = 1; i <= 10; i++) {
         const d = document.createElement("div");
-        d.className = "slot" + (i === 10 ? " gift" : "") + (i <= h ? " on" : "");
-        d.textContent = i === 10 ? "🎁" : (i <= h ? "✔" : i);
+        if (i <= v) {
+          d.className = "slot on" + (i === 10 ? " gift" : "");
+          d.textContent = i === 10 ? "🎁" : "✔";
+        } else if (i === v + 1 && hasPending) {
+          d.className = "slot pending";
+          d.textContent = "انتظار..";
+        } else if (i === v + 1 && !hasPending) {
+          d.className = "slot next" + (i === 10 ? " gift" : "");
+          d.textContent = i === 10 ? "🎁" : i;
+          d.onclick = requestVisit;
+        } else {
+          d.className = "slot" + (i === 10 ? " gift" : "");
+          d.textContent = i === 10 ? "🎁" : i;
+        }
         grid.appendChild(d);
       }
     }
 
     function logoutPlayer() {
       currentPlayer = null;
+      if (pollTimer) clearInterval(pollTimer);
       document.getElementById("playerView").classList.add("hidden");
       document.getElementById("loginBox").classList.remove("hidden");
-    }
-
-    async function toggleAdmin() {
-      if (isAdmin) {
-        isAdmin = false;
-        document.getElementById("adminPanel").classList.add("hidden");
-        document.getElementById("adminLabel").textContent = "لوحة الإدارة مقفلة";
-        return;
-      }
-      const pass = prompt("أدخل كلمة سر الإدارة:");
-      if (pass !== ADMIN_PASS) return alert("كلمة السر غير صحيحة");
-      isAdmin = true;
-      document.getElementById("adminPanel").classList.remove("hidden");
-      document.getElementById("adminLabel").textContent = "وضع الإدارة مفعّل";
-      await loadPlayers();
-    }
-
-    async function loadPlayers() {
-      cachedPlayers = await api("players?select=*&order=created_at.desc");
-      const box = document.getElementById("playersList");
-      box.innerHTML = cachedPlayers.map(p => `
-        <div class="item" onclick="selectPlayer('${p.id}')">
-          <div>
-            <div><strong>${p.full_name}</strong></div>
-            <div class="muted">${p.phone}</div>
-          </div>
-          <strong>${p.hours}/10</strong>
-        </div>
-      `).join("") || `<div class="muted">لا يوجد مسجلون بعد</div>`;
-    }
-
-    function selectPlayer(id) {
-      currentPlayer = cachedPlayers.find(p => p.id === id);
-      showPlayerView();
-    }
-
-    async function changeHours(delta) {
-      if (!isAdmin || !currentPlayer) return alert("اختر لاعباً أولاً");
-      const next = Math.max(0, Math.min(10, (currentPlayer.hours || 0) + delta));
-      const updated = await api(`players?id=eq.${currentPlayer.id}`, "PATCH", { hours: next });
-      currentPlayer = updated[0];
-      showPlayerView();
-      await loadPlayers();
-    }
-
-    async function resetHours() {
-      if (!isAdmin || !currentPlayer) return alert("اختر لاعباً أولاً");
-      if (!confirm("تصفير العداد بعد تسليم الجائزة؟")) return;
-      const updated = await api(`players?id=eq.${currentPlayer.id}`, "PATCH", { hours: 0 });
-      currentPlayer = updated[0];
-      showPlayerView();
-      await loadPlayers();
     }
   </script>
 </body>
