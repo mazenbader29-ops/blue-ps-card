@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blue PS - لوحة الإدارة</title>
+  <style>
+    :root {
+      --bg: #0b1120; --card: #111827; --line: #1f2937;
+      --accent: #38bdf8; --ok: #22c55e; --err: #ef4444; --gold: #facc15; --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 20px; background: var(--bg); color: #f8fafc; display: flex; justify-content: center; }
+    .app { width: 100%; max-width: 600px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 14px; }
+    h1, h2 { margin: 0 0 12px; color: var(--accent); }
+    h1 { font-size: 1.25rem; }
+    h2 { font-size: 1.05rem; color: var(--gold); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    input, button { padding: 11px 12px; border-radius: 10px; border: 1px solid #334155; background: #0b1120; color: #fff; font-size: 0.95rem; }
+    input { flex: 1; min-width: 180px; }
+    button { background: var(--accent); color: #0b1120; font-weight: 700; border: none; cursor: pointer; }
+    button.ok { background: var(--ok); color: #052e16; }
+    button.ghost { background: #1f2937; color: #e2e8f0; }
+    button.err { background: var(--err); color: #fff; }
+    .list { max-height: 320px; overflow: auto; margin-top: 12px; }
+    .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 8px; border-bottom: 1px solid var(--line); gap: 8px; }
+    .item.clickable { cursor: pointer; }
+    .item.clickable:hover, .item.active { background: #0f172a; }
+    .req-item { background: rgba(250,204,21,0.08); border: 1px solid rgba(250,204,21,0.3); border-radius: 10px; padding: 10px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .hidden { display: none; }
+    .selected { padding: 12px; border-radius: 12px; background: #0b1120; border: 1px solid #334155; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card" id="lockCard">
+      <h1>دخول الإدارة - Blue PS</h1>
+      <div class="row">
+        <input id="passInput" type="password" placeholder="أدخل كلمة سر الإدارة" />
+        <button onclick="unlock()">دخول</button>
+      </div>
+    </div>
+
+    <div id="adminArea" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <h2 style="margin:0;">🔔 طلبات الزيارات المعلقة</h2>
+          <button class="ghost" onclick="enableDesktopNotifs()" id="notifBtn">تفعيل إشعارات الويندوز</button>
+        </div>
+        <div id="requestsList"><div class="muted">لا توجد طلبات معلقة حالياً</div></div>
+      </div>
+
+      <div class="card">
+        <h1>إدارة اللاعبين (زيارات)</h1>
+        <div class="selected" id="selectedBox">لم يتم اختيار لاعب بعد</div>
+
+        <div class="row" style="margin-bottom: 12px;">
+          <button class="ok" style="flex:1" onclick="changeVisits(1)">+1 زيارة</button>
+          <button class="ghost" onclick="changeVisits(-1)">-1</button>
+          <button class="err" onclick="resetVisits()">تصفير الجائزة</button>
+        </div>
+
+        <div class="row">
+          <input id="searchInput" type="text" placeholder="ابحث بالاسم أو رقم الموبايل..." oninput="renderList()" />
+          <button class="ghost" onclick="loadAll()">تحديث</button>
+        </div>
+
+        <div class="list" id="playersList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://hqvupqtcoupbbdvifajp.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_iq2xUaxewRwh584WDokslw_nqX5-XfF";
+    const ADMIN_PASS = "0993739122"; // غيّرها لكلمة سر خاصة فيك
+
+    let players = [];
+    let selected = null;
+    let knownReqIds = new Set();
+    let firstLoad = true;
+
+    const headers = {
+      "apikey": SUPABASE_ANON_KEY,
+      "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+      "Content-Type": "application/json",
+      "Prefer": "return=representation"
+    };
+
+    async function api(path, method = "GET", body = null) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+        method, headers, body: body ? JSON.stringify(body) : null
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.status === 204 ? null : res.json();
+    }
+
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.value = 0.2;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 250);
+      } catch (e) {}
+    }
+
+    function enableDesktopNotifs() {
+      if (!("Notification" in window)) return alert("المتصفح لا يدعم الإشعارات");
+      Notification.requestPermission().then(p => {
+        if (p === "granted") {
+          document.getElementById("notifBtn").textContent = "الإشعارات مفعّلة ✔";
+          new Notification("Blue PS", { body: "تم تفعيل إشعارات الويندوز بنجاح" });
+        }
+      });
+    }
+
+    async function unlock() {
+      if (document.getElementById("passInput").value !== ADMIN_PASS) {
+        return alert("كلمة السر غير صحيحة");
+      }
+      document.getElementById("lockCard").classList.add("hidden");
+      document.getElementById("adminArea").classList.remove("hidden");
+      await loadAll();
+      setInterval(loadRequests, 5000);
+    }
+
+    async function loadAll() {
+      await Promise.all([loadPlayers(), loadRequests()]);
+    }
+
+    async function loadRequests() {
+      const reqs = await api("visit_requests?status=eq.pending&select=*&order=created_at.asc");
+      let hasNew = false;
+
+      reqs.forEach(r => {
+        if (!knownReqIds.has(r.id)) {
+          knownReqIds.add(r.id);
+          if (!firstLoad) {
+            hasNew = true;
+            if (Notification.permission === "granted") {
+              new Notification("طلب زيارة جديد - Blue PS", { body: `${r.full_name} (${r.phone})` });
+            }
+          }
+        }
+      });
+      if (hasNew) playBeep();
+      firstLoad = false;
+
+      const box = document.getElementById("requestsList");
+      box.innerHTML = reqs.map(r => `
+        <div class="req-item">
+          <div>
+            <div><strong>${r.full_name}</strong></div>
+            <div class="muted">${r.phone}</div>
+          </div>
+          <div class="row">
+            <button class="ok" onclick="handleRequest('${r.id}', '${r.player_id}', true)">قبول ✔</button>
+            <button class="err" onclick="handleRequest('${r.id}', '${r.player_id}', false)">رفض ✖</button>
+          </div>
+        </div>
+      `).join("") || `<div class="muted">لا توجد طلبات معلقة حالياً</div>`;
+    }
+
+    async function handleRequest(reqId, playerId, approve) {
+      await api(`visit_requests?id=eq.${reqId}`, "PATCH", { status: approve ? "approved" : "rejected" });
+      if (approve) {
+        const list = await api(`players?id=eq.${playerId}&select=*`);
+        if (list.length > 0) {
+          const next = Math.min(10, (list[0].hours || 0) + 1);
+          await api(`players?id=eq.${playerId}`, "PATCH", { hours: next });
+        }
+      }
+      await loadAll();
+    }
+
+    async function loadPlayers() {
+      players = await api("players?select=*&order=created_at.desc");
+      if (selected) selected = players.find(p => p.id === selected.id) || null;
+      renderSelected();
+      renderList();
+    }
+
+    function renderSelected() {
+      const box = document.getElementById("selectedBox");
+      if (!selected) return box.textContent = "اختر لاعباً من القائمة لتعديل زياراته";
+      box.innerHTML = `<strong>${selected.full_name}</strong> — <span class="muted">${selected.phone}</span> — <strong>${selected.hours || 0}/10 زيارات</strong>`;
+    }
+
+    function renderList() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const filtered = players.filter(p =>
+        (p.full_name || "").toLowerCase().includes(q) ||
+        (p.phone || "").toLowerCase().includes(q)
+      );
+      document.getElementById("playersList").innerHTML = filtered.map(p => `
+        <div class="item clickable ${selected && selected.id === p.id ? "active" : ""}" onclick="pick('${p.id}')">
+          <div>
+            <div><strong>${p.full_name}</strong></div>
+            <div class="muted">${p.phone}</div>
+          </div>
+          <strong>${p.hours || 0}/10</strong>
+        </div>
+      `).join("") || `<div class="muted">لا توجد نتائج</div>`;
+    }
+
+    function pick(id) {
+      selected = players.find(p => p.id === id);
+      renderSelected();
+      renderList();
+    }
+
+    async function changeVisits(delta) {
+      if (!selected) return alert("اختر لاعباً أولاً");
+      const next = Math.max(0, Math.min(10, (selected.hours || 0) + delta));
+      const updated = await api(`players?id=eq.${selected.id}`, "PATCH", { hours: next });
+      selected = updated[0];
+      await loadPlayers();
+    }
+
+    async function resetVisits() {
+      if (!selected) return alert("اختر لاعباً أولاً");
+      if (!confirm("تصفير العداد بعد تسليم الجائزة؟")) return;
+      const updated = await api(`players?id=eq.${selected.id}`, "PATCH", { hours: 0 });
+      selected = updated[0];
+      await loadPlayers();
+    }
+  </script>
+</body>
+</html>
